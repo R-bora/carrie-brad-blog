@@ -29,6 +29,26 @@ on:
         required: false
         default: false
         type: boolean
+      context:
+        description: 'Optional factual context snippet to ground the investigative report'
+        required: false
+        type: string
+      image_url:
+        description: 'Optional verified topic cover image URL'
+        required: false
+        type: string
+      image_alt:
+        description: 'Optional alt text for cover image'
+        required: false
+        type: string
+      image_caption:
+        description: 'Optional editorial caption for cover image'
+        required: false
+        type: string
+      image_credit:
+        description: 'Optional credit/attribution for cover image'
+        required: false
+        type: string
 
 jobs:
   publish-blog:
@@ -53,15 +73,19 @@ jobs:
           SANITY_API_WRITE_TOKEN: ${{ secrets.SANITY_API_WRITE_TOKEN }}
           REVALIDATION_SECRET: ${{ secrets.REVALIDATION_SECRET }}
           NEXT_PUBLIC_SITE_URL: 'https://gainleadx.com'
+          INPUT_KEYWORD: ${{ inputs.keyword }}
+          INPUT_CATEGORY: ${{ inputs.category }}
+          INPUT_CONTEXT: ${{ inputs.context }}
+          INPUT_IMAGE_URL: ${{ inputs.image_url }}
+          INPUT_IMAGE_ALT: ${{ inputs.image_alt }}
+          INPUT_IMAGE_CAPTION: ${{ inputs.image_caption }}
+          INPUT_IMAGE_CREDIT: ${{ inputs.image_credit }}
         run: |
-          CMD="node scripts/auto-blog-pipeline.mjs"
+          ARGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            CMD="$CMD --force"
-          fi
-          if [ -n "${{ inputs.keyword }}" ]; then
-            CMD="$CMD --keyword '${{ inputs.keyword }}' --category '${{ inputs.category }}'"
+            ARGS="$ARGS --force"
           fi
           if [ "${{ inputs.is_draft }}" = "true" ]; then
-            CMD="$CMD --draft"
+            ARGS="$ARGS --draft"
           fi
-          eval $CMD
+          node scripts/auto-blog-pipeline.mjs $ARGS

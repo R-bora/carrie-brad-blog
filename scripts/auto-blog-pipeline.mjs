@@ -52,17 +52,27 @@ const SANITY_WRITE_TOKEN = process.env.SANITY_API_WRITE_TOKEN;
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://gainleadx.com';
 const REVALIDATION_SECRET = process.env.REVALIDATION_SECRET;
 
-// CLI Flags
+// CLI Flags & Safe Workflow Env Inputs
 const args = process.argv.slice(2);
 const isDraft = args.includes('--draft');
 const forceRun = args.includes('--force') || process.env.FORCE_RUN === 'true' || process.env.GITHUB_EVENT_NAME === 'workflow_dispatch';
 
-let argKeyword = null;
-let argCategory = null;
+let argKeyword = process.env.INPUT_KEYWORD?.trim() || null;
+let argCategory = process.env.INPUT_CATEGORY?.trim() || null;
+let argContext = process.env.INPUT_CONTEXT?.trim() || null;
+let argImageUrl = process.env.INPUT_IMAGE_URL?.trim() || null;
+let argImageAlt = process.env.INPUT_IMAGE_ALT?.trim() || null;
+let argImageCaption = process.env.INPUT_IMAGE_CAPTION?.trim() || null;
+let argImageCredit = process.env.INPUT_IMAGE_CREDIT?.trim() || null;
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keyword' && args[i + 1]) argKeyword = args[i + 1];
   if (args[i] === '--category' && args[i + 1]) argCategory = args[i + 1];
+  if (args[i] === '--context' && args[i + 1]) argContext = args[i + 1];
+  if (args[i] === '--image-url' && args[i + 1]) argImageUrl = args[i + 1];
+  if (args[i] === '--image-alt' && args[i + 1]) argImageAlt = args[i + 1];
+  if (args[i] === '--image-caption' && args[i + 1]) argImageCaption = args[i + 1];
+  if (args[i] === '--image-credit' && args[i + 1]) argImageCredit = args[i + 1];
 }
 
 // -------------------------------------------------------------
@@ -262,6 +272,7 @@ async function getKeywordTask(existingSet) {
     return {
       keyword: argKeyword,
       category: argCategory || 'POLITICS',
+      contextSnippet: argContext || '',
       targetQuestions: [`Comprehensive investigative inquest into ${argKeyword}`],
     };
   }
@@ -322,9 +333,9 @@ const THEMATIC_PHOTOS = {
     credit: 'Westminster Parliamentary Bureau',
   },
   WATER: {
-    url: 'https://images.unsplash.com/photo-1543783207-ec64e4d95325?auto=format&fit=crop&w=1200&q=80',
+    url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/London_Thames_Sunset_panorama_-_Feb_2008.jpg/1280px-London_Thames_Sunset_panorama_-_Feb_2008.jpg',
     alt: 'River Thames cutting through central London',
-    credit: 'Environmental Ledger / Gainleadx',
+    credit: 'Wikimedia Commons / Gainleadx Environmental Ledger',
   },
   IMMIGRATION: {
     url: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80',
@@ -382,55 +393,145 @@ function selectEditorialPhoto(category, text = '') {
   return THEMATIC_PHOTOS.POLITICS;
 }
 
-async function fetchTopicEditorialPhoto(taskKeyword, category, articleTitle = '') {
-  const combinedContext = `${taskKeyword || ''} ${articleTitle || ''}`.trim();
+const BOT_USER_AGENT = 'GainleadxEditorialBot/1.0 (editor@gainleadx.com)';
 
-  // 1. First, search Wikipedia for the EXACT entity (using the target keyword, e.g. "BBC Radio 2")
-  try {
-    const cleanKeyword = (taskKeyword || '')
-      .replace(/['":]/g, '')
-      .replace(/\b(THE|HOW|WHY|WHAT|A|AN|IN|OF|ON|AND|TO|FOR|PURGE)\b/gi, '')
-      .trim();
-
-    if (cleanKeyword.length > 2) {
-      const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanKeyword)}&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=1200&format=json`;
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'GainleadxEditorialBot/1.0 (editor@gainleadx.com)' },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.query && data.query.pages) {
-          const pages = Object.values(data.query.pages);
-
-          // STRICT RELEVANCE VALIDATION:
-          // The page title must contain at least one meaningful word from the query
-          const significantWords = cleanKeyword
-            .toLowerCase()
-            .split(/\s+/)
-            .filter((w) => w.length > 2);
-
-          for (const page of pages) {
-            const pageTitleLower = page.title.toLowerCase();
-            const hasMatch = significantWords.some((w) => pageTitleLower.includes(w));
-
-            if (hasMatch && page.thumbnail && page.thumbnail.source) {
-              console.log(`   ✓ Found verified topic-specific photo for: "${page.title}"`);
-              return {
-                url: page.thumbnail.source,
-                alt: `Investigative dossier coverage of ${page.title}`,
-                credit: `${page.title} Archives / Gainleadx`,
-              };
-            }
-          }
-        }
+function buildImageQueries(taskKeyword, articleTitle, aiQueries = []) {
+  const queries = [];
+  if (Array.isArray(aiQueries)) {
+    for (const q of aiQueries) {
+      if (typeof q === 'string' && q.trim().length > 2) {
+        queries.push(q.trim());
       }
     }
-  } catch (err) {
-    console.warn(`   Topic photo search note: ${err.message}`);
   }
 
-  // 2. High-precision Thematic Broadsheet fallback (Broadcast studio, Hospital ward, Courtroom, Parliament)
+  const raw = (taskKeyword || articleTitle || '')
+    .replace(/['":?!.,]/g, ' ')
+    .replace(/\b(THE|HOW|WHY|WHAT|WHO|WHEN|A|AN|IN|OF|ON|AND|TO|FOR|WITH|FROM|OVER|AMID|INTO|NEW|UK|PURGE|INQUEST|SCANDAL)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (raw.length > 2) {
+    queries.push(raw);
+    const words = raw.split(/\s+/).filter((w) => w.length > 2);
+    if (words.length >= 2) {
+      queries.push(words.slice(0, 2).join(' '));
+      queries.push(words.slice(0, 3).join(' '));
+    }
+  }
+
+  return [...new Set(queries)];
+}
+
+async function searchWikipediaImage(query) {
+  const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=1200&format=json`;
+  const res = await fetch(url, { headers: { 'User-Agent': BOT_USER_AGENT } });
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const pages = Object.values(data.query?.pages || {});
+  const significantWords = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+
+  // Prefer landscape thumbnails first, then any verified matching thumbnail
+  const candidates = [];
+  for (const page of pages) {
+    const pageTitleLower = (page.title || '').toLowerCase();
+    const hasMatch = significantWords.some((w) => pageTitleLower.includes(w));
+    if (hasMatch && page.thumbnail?.source) {
+      const isLandscape = (page.thumbnail.width || 0) >= (page.thumbnail.height || 0);
+      candidates.push({ page, isLandscape });
+    }
+  }
+
+  candidates.sort((a, b) => Number(b.isLandscape) - Number(a.isLandscape));
+  if (candidates.length > 0) {
+    const { page } = candidates[0];
+    return {
+      url: page.thumbnail.source,
+      alt: `Investigative dossier coverage of ${page.title}`,
+      caption: `File photograph related to ${page.title}.`,
+      credit: `${page.title} / Wikimedia Commons`,
+    };
+  }
+  return null;
+}
+
+async function searchWikimediaCommonsImage(query) {
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(query)}&gsrlimit=6&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1200&format=json`;
+  const res = await fetch(url, { headers: { 'User-Agent': BOT_USER_AGENT } });
+  if (!res.ok) return null;
+
+  const data = await res.json();
+  const pages = Object.values(data.query?.pages || {});
+  const candidates = [];
+
+  for (const page of pages) {
+    const info = page.imageinfo?.[0];
+    if (!info) continue;
+    const isRaster = info.mime === 'image/jpeg' || info.mime === 'image/png' || info.mime === 'image/webp';
+    if (!isRaster || (info.width || 0) < 800) continue;
+    const isLandscape = info.width >= info.height;
+    candidates.push({
+      title: (page.title || '').replace(/^File:/, '').replace(/\.[^.]+$/, ''),
+      url: info.thumburl || info.url,
+      isLandscape,
+    });
+  }
+
+  candidates.sort((a, b) => Number(b.isLandscape) - Number(a.isLandscape));
+  if (candidates.length > 0) {
+    const picked = candidates[0];
+    return {
+      url: picked.url,
+      alt: picked.title,
+      caption: picked.title,
+      credit: 'Wikimedia Commons / Gainleadx Archive',
+    };
+  }
+  return null;
+}
+
+async function fetchTopicEditorialPhoto(taskKeyword, category, articleTitle = '', imageSearchQueries = []) {
+  if (argImageUrl) {
+    console.log(`   ✓ Using explicit verified topic image override: ${argImageUrl.slice(0, 70)}...`);
+    return {
+      url: argImageUrl,
+      alt: argImageAlt || `Investigative dossier coverage for ${articleTitle || taskKeyword}`,
+      caption: argImageCaption || `Investigative dossier coverage for ${articleTitle || taskKeyword}`,
+      credit: argImageCredit || 'Gainleadx Editorial Archive',
+    };
+  }
+
+  const combinedContext = `${taskKeyword || ''} ${articleTitle || ''}`.trim();
+  const queries = buildImageQueries(taskKeyword, articleTitle, imageSearchQueries);
+
+  // 1. Search Wikipedia entities first
+  for (const query of queries) {
+    try {
+      const hit = await searchWikipediaImage(query);
+      if (hit) {
+        console.log(`   ✓ Found verified Wikipedia topic photo for query: "${query}"`);
+        return hit;
+      }
+    } catch (err) {
+      console.warn(`   Wikipedia photo search note (${query}): ${err.message}`);
+    }
+  }
+
+  // 2. Search Wikimedia Commons files for concrete visual subjects
+  for (const query of queries.slice(0, 3)) {
+    try {
+      const hit = await searchWikimediaCommonsImage(query);
+      if (hit) {
+        console.log(`   ✓ Found verified Wikimedia Commons photo for query: "${query}"`);
+        return hit;
+      }
+    } catch (err) {
+      console.warn(`   Wikimedia Commons search note (${query}): ${err.message}`);
+    }
+  }
+
+  // 3. High-precision Thematic Broadsheet fallback
   console.log(`   ✓ Selected matching thematic editorial photo for [${category}]`);
   return selectEditorialPhoto(category, combinedContext);
 }
@@ -493,6 +594,10 @@ Return a JSON object with this EXACT structure:
   "authorName": "Gainleadx Inquest Desk",
   "seoTitle": "SEO title under 60 characters targeting the keyword",
   "seoDescription": "Meta description under 155 characters summarizing the investigation with high click appeal",
+  "imageSearchQueries": [
+    "Primary named person, institution, or landmark (1-3 words for Wikipedia/Commons photo lookup)",
+    "Secondary UK institutional setting or subject (1-3 words)"
+  ],
   "sections": [
     {
       "heading": "Section H2 Heading",
@@ -752,20 +857,29 @@ async function publishToSanity(articleData, task = null) {
 
   const docId = isDraft ? `drafts.post-${Date.now()}` : `post-${Date.now()}`;
   const portableTextBlocks = convertToPortableText(articleData);
-  const photo = await fetchTopicEditorialPhoto(task?.keyword, articleData.category, articleData.title);
+  const photo = await fetchTopicEditorialPhoto(
+    task?.keyword,
+    articleData.category,
+    articleData.title,
+    articleData.imageSearchQueries
+  );
 
   // Upload image asset to Sanity CDN so asset reference is established
   let assetRef = null;
   try {
-    console.log(`   Uploading topic photo to Sanity CDN (${photo.url.slice(0, 60)}...)...`);
-    const imgRes = await fetch(photo.url);
+    console.log(`   Uploading topic photo to Sanity CDN (${photo.url.slice(0, 70)}...)...`);
+    const imgRes = await fetch(photo.url, {
+      headers: { 'User-Agent': BOT_USER_AGENT },
+    });
     if (imgRes.ok) {
+      const contentType = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+      const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
       const buffer = await imgRes.arrayBuffer();
-      const uploadUrl = `https://${SANITY_PROJECT_ID}.api.sanity.io/v${SANITY_API_VERSION}/assets/images/${SANITY_DATASET}?filename=editorial-${Date.now()}.jpg`;
+      const uploadUrl = `https://${SANITY_PROJECT_ID}.api.sanity.io/v${SANITY_API_VERSION}/assets/images/${SANITY_DATASET}?filename=editorial-${Date.now()}.${ext}`;
       const uploadRes = await fetch(uploadUrl, {
         method: 'POST',
         headers: {
-          'Content-Type': 'image/jpeg',
+          'Content-Type': contentType,
           Authorization: `Bearer ${SANITY_WRITE_TOKEN}`,
         },
         body: Buffer.from(buffer),
@@ -780,7 +894,11 @@ async function publishToSanity(articleData, task = null) {
           };
           console.log(`   ✓ Topic photo ingested into Sanity Asset CDN: ${uploadData.document._id}`);
         }
+      } else {
+        console.warn(`   Notice: Sanity asset upload returned ${uploadRes.status}: ${await uploadRes.text()}`);
       }
+    } else {
+      console.warn(`   Notice: Image fetch returned ${imgRes.status} for ${photo.url}`);
     }
   } catch (err) {
     console.warn(`   Notice: Asset CDN upload skipped (${err.message}). Using direct URL.`);
@@ -790,7 +908,7 @@ async function publishToSanity(articleData, task = null) {
     _type: 'image',
     url: photo.url,
     alt: photo.alt,
-    caption: `Investigative dossier coverage for ${articleData.title}`,
+    caption: photo.caption || `Investigative dossier coverage for ${articleData.title}`,
     credit: photo.credit,
   };
   if (assetRef) {
