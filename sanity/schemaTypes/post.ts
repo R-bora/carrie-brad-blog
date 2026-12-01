@@ -50,6 +50,9 @@ export default defineType({
       options: {
         list: [
           { title: 'Politics & Parliament', value: 'POLITICS' },
+          { title: 'Tech, AI & Cybersecurity', value: 'TECH & AI' },
+          { title: 'Environment & Water', value: 'ENVIRONMENT' },
+          { title: 'Media & Culture', value: 'MEDIA & CULTURE' },
           { title: 'Immigration & Borders', value: 'IMMIGRATION' },
           { title: 'NHS & Healthcare', value: 'NHS & HEALTH' },
           { title: 'Economy & Housing', value: 'ECONOMY & HOUSING' },

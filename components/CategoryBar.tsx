@@ -10,6 +10,9 @@ interface CategoryBarProps {
 
 const CATEGORIES: CategoryFilter[] = [
   'POLITICS',
+  'TECH & AI',
+  'ENVIRONMENT',
+  'MEDIA & CULTURE',
   'IMMIGRATION',
   'NHS & HEALTH',
   'ECONOMY & HOUSING',
@@ -31,10 +34,10 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({
           </span>
         </div>
 
-        {/* Categories: Smooth touch-scrollable strip with touch-friendly pills on mobile */}
+        {/* Categories: Smooth touch-scrollable strip on mobile, wrapped cleanly on desktop */}
         <div className="w-full md:w-auto overflow-hidden relative">
           <div
-            className="flex items-center gap-1.5 sm:gap-2 md:gap-4 overflow-x-auto w-full px-1 py-1 justify-start md:justify-center scrollbar-none"
+            className="flex items-center gap-1.5 sm:gap-2 md:gap-2.5 overflow-x-auto md:overflow-visible md:flex-wrap w-full px-1 py-1 justify-start md:justify-end scrollbar-none"
             style={{
               scrollbarWidth: 'none',
               msOverflowStyle: 'none',

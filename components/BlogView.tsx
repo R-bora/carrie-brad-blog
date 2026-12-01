@@ -39,12 +39,18 @@ export const BlogView: React.FC<BlogViewProps> = ({
     setContactModalOpen(true);
   };
 
+  // Combine featuredPost and gridPosts (deduplicated) so the newest/featured post
+  // also appears in its matching category filter and in the full dispatches grid.
+  const allPosts: BlogPost[] = featuredPost
+    ? [featuredPost, ...gridPosts.filter((p) => p._id !== featuredPost._id)]
+    : gridPosts;
+
   // Filter posts based on active category
   const filteredGridPosts =
     activeCategory === 'ALL'
-      ? gridPosts
-      : gridPosts.filter((post) => {
-          const cat = post.category.toUpperCase().trim();
+      ? allPosts
+      : allPosts.filter((post) => {
+          const cat = (post.category || '').toUpperCase().trim();
           const target = activeCategory.toUpperCase().trim();
           return cat === target || cat.includes(target) || target.includes(cat);
         });

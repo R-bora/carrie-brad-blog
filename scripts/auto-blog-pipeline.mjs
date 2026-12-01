@@ -179,19 +179,28 @@ function parseRssItems(xmlText) {
 function categorizeUkTopic(title, desc = '') {
   const combined = `${title} ${desc}`.toLowerCase();
 
+  if (combined.match(/\b(ai|artificial intelligence|cyberattack|cyber|algorithm|openai|chatgpt|deepfake|ransomware|data breach|digital id)\b/i)) {
+    return 'TECH & AI';
+  }
+  if (combined.match(/\b(bbc|radio|television|broadcast|channel 4|itv|ofcom|media|press|newspaper|licence fee|journalis)\b/i)) {
+    return 'MEDIA & CULTURE';
+  }
+  if (combined.match(/\b(water|sewage|river|thames water|ofwat|climate|carbon|net zero|pollution|flood|environment|fossil fuel)\b/i)) {
+    return 'ENVIRONMENT';
+  }
   if (combined.match(/migrat|asylum|border|channel|boat|visa|deport|refugee|home office/)) {
     return 'IMMIGRATION';
   }
-  if (combined.match(/nhs|health|hospital|doctor|nurse|gp|patient|medicine|ambulance|dental/)) {
+  if (combined.match(/nhs|health|hospital|doctor|nurse|gp|patient|medicine|ambulance|dental|cancer|drug/)) {
     return 'NHS & HEALTH';
   }
-  if (combined.match(/housing|rent|mortgage|inflation|tax|budget|debt|economy|poverty|benefits|pension|bank of england/)) {
+  if (combined.match(/housing|rent|mortgage|inflation|tax|budget|debt|economy|poverty|benefits|pension|bank of england|energy price|pay/)) {
     return 'ECONOMY & HOUSING';
   }
   if (combined.match(/royal|monarch|king|prince|palace|duchy|windsor|crown/)) {
     return 'MONARCHY';
   }
-  if (combined.match(/protest|police|surveillance|facial recognition|free speech|court|rights|civil|jail/)) {
+  if (combined.match(/protest|police|surveillance|facial recognition|free speech|court|rights|civil|jail|slapp|tribunal/)) {
     return 'CIVIL LIBERTIES';
   }
   return 'POLITICS';
@@ -271,7 +280,7 @@ async function getKeywordTask(existingSet) {
   if (argKeyword) {
     return {
       keyword: argKeyword,
-      category: argCategory || 'POLITICS',
+      category: argCategory || categorizeUkTopic(argKeyword, argContext || ''),
       contextSnippet: argContext || '',
       targetQuestions: [`Comprehensive investigative inquest into ${argKeyword}`],
     };
@@ -357,6 +366,11 @@ const THEMATIC_PHOTOS = {
     alt: 'Buckingham Palace gates and royal crest',
     credit: 'Crown & Sovereign Audit',
   },
+  TECH: {
+    url: 'https://upload.wikimedia.org/wikipedia/commons/4/43/Bletchley_Park_Mansion.jpg',
+    alt: 'Bletchley Park Mansion, site of the UK AI Safety Summit',
+    credit: 'Wikimedia Commons / Tech & AI Desk',
+  },
 };
 
 function selectEditorialPhoto(category, text = '') {
@@ -367,6 +381,9 @@ function selectEditorialPhoto(category, text = '') {
   }
   if (lower.match(/water|river|sewage|thames water|spill/)) {
     return THEMATIC_PHOTOS.WATER;
+  }
+  if (lower.match(/\b(ai|artificial intelligence|cyberattack|cyber|algorithm|ransomware)\b/)) {
+    return THEMATIC_PHOTOS.TECH;
   }
   if (lower.match(/nhs|hospital|doctor|nurse|healthcare|ambulance|medicine/)) {
     return THEMATIC_PHOTOS.HEALTH;
@@ -385,6 +402,9 @@ function selectEditorialPhoto(category, text = '') {
   }
 
   // Category fallback
+  if (category === 'TECH & AI') return THEMATIC_PHOTOS.TECH;
+  if (category === 'ENVIRONMENT') return THEMATIC_PHOTOS.WATER;
+  if (category === 'MEDIA & CULTURE') return THEMATIC_PHOTOS.MEDIA;
   if (category === 'NHS & HEALTH') return THEMATIC_PHOTOS.HEALTH;
   if (category === 'IMMIGRATION') return THEMATIC_PHOTOS.IMMIGRATION;
   if (category === 'ECONOMY & HOUSING') return THEMATIC_PHOTOS.ECONOMY;

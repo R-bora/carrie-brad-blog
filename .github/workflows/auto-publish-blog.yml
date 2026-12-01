@@ -13,12 +13,15 @@ on:
         required: false
         type: string
       category:
-        description: 'Debate Category (POLITICS, IMMIGRATION, NHS & HEALTH, ECONOMY & HOUSING, CIVIL LIBERTIES, MONARCHY)'
+        description: 'Debate Category'
         required: false
         default: 'POLITICS'
         type: choice
         options:
           - POLITICS
+          - TECH & AI
+          - ENVIRONMENT
+          - MEDIA & CULTURE
           - IMMIGRATION
           - NHS & HEALTH
           - ECONOMY & HOUSING

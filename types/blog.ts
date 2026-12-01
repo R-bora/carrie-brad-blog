@@ -41,6 +41,9 @@ export interface BlogPost {
 export type CategoryFilter =
   | 'ALL'
   | 'POLITICS'
+  | 'TECH & AI'
+  | 'ENVIRONMENT'
+  | 'MEDIA & CULTURE'
   | 'IMMIGRATION'
   | 'NHS & HEALTH'
   | 'ECONOMY & HOUSING'
